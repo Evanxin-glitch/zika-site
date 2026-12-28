@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta name="x-build" content="c6e39c2053">
-<meta name="x-build-ts" content="1794034308999">
+<meta name="x-build" content="219a62d9ba">
+<meta name="x-build-ts" content="1798463658237">
 <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
 <meta charset="UTF-8">
 <meta name="theme-color" content="#7CB342">
@@ -3477,6 +3477,18 @@ body.chat-bg #view{
 body.dark-page.chat-bg #view{background-image:none!important}
 /* 咖啡馆自己的底：暖米色纸底，看起来像个独立 App（不再是浮在聊天背景上） */
 body.dark-page:not(.chat-bg) #view.cafe-view{background:#F6EFE4!important}
+
+/* ===== 2026-11：卡片 / 系统条 的操作栏 + 多选 =====
+   ⋮ 挂在卡片右下角；系统条挂在条右侧；多选时卡片盖一层透明热区，点哪都算选中。 */
+.msg-row{position:relative}
+.mm-card-btn{position:absolute;right:6px;bottom:2px;z-index:4;min-height:0;padding:2px 6px;
+  color:var(--sub);font-size:calc(15px*var(--fs));line-height:1;opacity:.62}
+.center-row{position:relative;display:flex;justify-content:center;align-items:center}
+.center-row .mm-card-btn{position:absolute;right:8px;top:50%;transform:translateY(-50%);bottom:auto}
+.center-row .multi-tick{display:none;position:absolute;left:8px;top:50%;transform:translateY(-50%);margin:0}
+.center-row.multi-on .multi-tick{display:flex}
+.center-row.multi-on.picked .multi-tick{background:linear-gradient(150deg,#F9AEC2,#EE7BA4);border-color:transparent}
+.mm-hit{position:absolute;inset:0;z-index:6;cursor:pointer;background:transparent}
 </style>
 </head>
 <body>
@@ -14956,11 +14968,11 @@ function msgMenuIcon(k){
 function sheetMsgMenu(id){
   var m=byId(state.messages,id);if(!m)return;
   var c=activeContact();
-  var body=m.kind==='transfer'?('转账 ¥'+(m.amount||0).toFixed(2)):(m.kind==='poll'?('决策：'+(m.question||'')):(m.kind==='checkin'?('查岗：'+(m.text||'')):(m.recalled?'（已撤回）':(m.text||''))));
+  var body=m.recalled?'（已撤回）':msgTextOf(m);
   var items=[
-    {a:'msg-copy',   n:'复制',   ic:'copy',   show:!!m.text},
+    {a:'msg-copy',   n:'复制',   ic:'copy',   show:!!msgTextOf(m)},
     {a:'quote',      n:'引用回复',ic:'quote',  show:m.dir==='out'&&!m.kind&&!m.recalled},
-    {a:'msg-save',   n:'收藏',   ic:'save',   show:!(m.recalled),combo:!!m.text},
+    {a:'msg-save',   n:'收藏',   ic:'save',   show:!(m.recalled),combo:!!msgTextOf(m)},
     {a:'msg-recall', n:'撤回',   ic:'recall', show:m.dir==='out'&&!m.recalled},
     {a:'msg-multi',  n:'多选',   ic:'select', show:true,combo:true},
     {a:'msg-del',    n:'删除',   ic:'del',    show:true,danger:true}
@@ -14995,10 +15007,7 @@ function msgMultiList(){
   return out;
 }
 function msgMultiText(m){
-  if(m.kind==='transfer')return '转账 ¥'+(m.amount||0).toFixed(2);
-  if(m.kind==='poll')return '决策：'+(m.question||'');
-  if(m.kind==='checkin')return '查岗：'+(m.text||'');
-  return m.text||'';
+  return msgTextOf(m);
 }
 function msgMultiCopy(){
   var list=msgMultiList();
@@ -15045,11 +15054,30 @@ function multiBarHtml(){
     +'<button data-act="msg-multi-exit">取消</button>'
     +'</div></div>';
 }
+/* ★ 2026-11：一张卡片/系统条"复制、收藏、多选"用的文字摘要。
+   以前 msgCopy 只读 m.text（卡片是空的）、msgSave 卡片统一存"[卡片]" —— 现在按类型给可读文字。 */
+function msgTextOf(m){
+  if(!m)return '';
+  if(m.kind==='transfer')return '转账 ¥'+(m.amount||0).toFixed(2);
+  if(m.kind==='poll')return '决策：'+(m.question||'');
+  if(m.kind==='checkin')return '查岗：'+String(m.text||'').replace(/^查岗[:：]\s*/,'');
+  if(m.kind==='gift')return '[礼物] '+(m.itemName||'')+' ¥'+(m.price||0).toFixed(2)+(m.catName?'（'+m.catName+'）':'');
+  if(m.kind==='buyreq')return '[代买] '+(m.itemName||'')+' ¥'+(m.price||0).toFixed(2)+(m.catName?'（'+m.catName+'）':'');
+  if(m.kind==='invite')return '[一起专注] '+(m.modeName||'专注')+' · '+(m.mins||25)+' 分钟';
+  if(m.kind==='cafe')return '[咖啡馆] '+(m.text||'')+(m.sub?' · '+m.sub:'');
+  if(m.kind==='survey')return '[问卷] '+(m.title||m.text||'');
+  if(m.kind==='petsys')return m.text||'';
+  if(m.kind==='pat')return m.text||'';
+  if(m.dir==='sys')return m.text||'';
+  if(m.type==='sticker')return '[表情包]';
+  if(m.type==='img')return '[图片]';
+  return m.text||'';
+}
 function msgCopy(id){
   var m=byId(state.messages,id);if(!m)return;
   if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(m.text||'').then(function(){closeSheet();toast('已复制')},function(){closeSheet();toast('复制失败，请长按选择复制')});
-  }else{closeSheet();toast('已复制：'+trunc(m.text,18))}
+    navigator.clipboard.writeText(msgTextOf(m)).then(function(){closeSheet();toast('已复制')},function(){closeSheet();toast('复制失败，请长按选择复制')});
+  }else{closeSheet();toast('已复制：'+trunc(msgTextOf(m),18))}
 }
 function msgDel(id){
   for(var i=0;i<state.messages.length;i++){
@@ -15064,7 +15092,8 @@ function msgRecall(id){
 function msgSave(id){
   var m=byId(state.messages,id);if(!m)return;
   if(!state.mySaves)state.mySaves=[];
-  state.mySaves.unshift({id:m.id,text:m.kind?(m.kind==='transfer'?'转账 ¥'+m.amount:m.kind==='poll'?'决策：'+m.question:m.kind==='checkin'?'查岗：'+m.text:'[卡片]'):(m.text||'(图片)'),ts:m.ts,dir:m.dir});
+  var _svtxt=msgTextOf(m)||(m.recalled?'（已撤回）':'（无文字内容）');
+  state.mySaves.unshift({id:m.id,text:_svtxt,ts:m.ts,dir:m.dir,kind:m.kind||''});
   save();closeSheet();toast('已收藏');
 }
 function mySavesSheet(){
@@ -16556,34 +16585,68 @@ function pgSetLevel(d, lv) {
 }
 function pgLevel(d) { var P = pgState(); return P.rec[pgKey(d)] || 0 }
 
+/* ★ 2026-11 修：以前"今天结束了"只写了 P.end，但页面上"第几天/还有几天/进度条"
+   全是从 P.last 算的、根本不看 end → 点了结束还在继续数（用户报的"结束不了周期"）。
+   这里补三个状态判断，并且让"结束了"真的把这张卡切成"已结束"。 */
+function pgEnded() { var P = pgState(); return !!P.end }
+function pgPeriodEndDate() { var P = pgState(), d = pgParse(P.last) || pgToday(); return new Date(d.getTime() + (P.per - 1) * 86400000) }
+/* 这次经期实际几天（开始 → 结束日，含头含尾） */
+function pgPeriodLen() {
+  var P = pgState(), a = pgParse(P.last), b = pgParse(P.end);
+  if (!a || !b) return 0;
+  return Math.max(1, pgDays(b, a) + 1);
+}
+/* 结束后展示用的区间文字：10/18 – 10/22 · 共 5 天 */
+function pgPeriodRange() {
+  var P = pgState(), a = pgParse(P.last), b = pgParse(P.end) || pgPeriodEndDate();
+  if (!a) return '';
+  return pgFmt(a) + ' – ' + pgFmt(b) + ' · 共 ' + (pgPeriodLen() || P.per) + ' 天';
+}
+
 /* ---------- 界面 ---------- */
 var _pgWeek = 0;
 function renderPeriod() {
   var P = pgState(), late = pgLate(), dayIdx = pgDayIndex();
+  var ended = pgEnded();                       /* ★ 本次经期已结束 → 卡片切"已结束"模式 */
   var pct = Math.max(0, Math.min(100, Math.round(dayIdx / P.cycle * 100)));
   var h = '<div class="page-top"><button class="back" data-view="home">' + ICON_BACK + '</button><span class="pt">潮汐</span></div>';
   h += '<div class="pg-wrap">';
 
-  /* 顶部操作 */
+  /* 顶部操作：结束之后按钮变成"撤销结束"，状态也不再显示"经期第 N 天" */
   h += '<div class="pg-act">'
     + '<button class="pg-btn" data-act="pg-start">今天来了</button>'
-    + '<button class="pg-btn ghost" data-act="pg-end">今天结束了</button>'
-    + '<span class="pg-state">' + (P.last === pgKey(pgToday()) ? '经期第 1 天' : ('本周期第 ' + dayIdx + ' 天')) + '</span>'
+    + (ended
+      ? '<button class="pg-btn ghost" data-act="pg-end-undo">撤销结束</button>'
+      : '<button class="pg-btn ghost" data-act="pg-end">今天结束了</button>')
+    + '<span class="pg-state">' + (ended
+      ? '本次已结束'
+      : (P.last === pgKey(pgToday()) ? '经期第 1 天' : ('经期第 ' + dayIdx + ' 天')))
+    + '</span>'
     + '</div>';
 
   /* 他说一句 */
   h += '<div class="pg-say"><span class="av">陆</span><span>' + esc(pgSay()) + '</span></div>';
 
   /* 主卡 */
-  h += '<div class="pg-hero">'
-    + '<div class="l"><div class="k">本周期第</div>'
-    + '<div class="big">' + dayIdx + '<small>天</small></div>'
-    + '<div class="note">预计 ' + pgFmt(pgNextDue()) + ' 来 · ' + (late > 0 ? ('已晚 ' + late + ' 天') : ('还有 ' + (-late) + ' 天')) + '</div></div>'
-    + '<div class="r"><div class="pg-stack' + (late > 0 ? ' over' : '') + '"><i style="height:' + pct + '%"></i></div>'
-    + '<div class="pg-pct' + (late > 0 ? ' over' : '') + '">' + (late > 0 ? ('+' + late + ' 天') : (pct + '%')) + '</div></div>'
-    + '</div>';
+  if (ended) {
+    h += '<div class="pg-hero">'
+      + '<div class="l"><div class="k">本次经期</div>'
+      + '<div class="big" style="font-size:calc(26px*var(--fs))">已结束</div>'
+      + '<div class="note">' + pgPeriodRange() + '<br>预计 ' + pgFmt(pgNextDue()) + ' 来 · ' + (late > 0 ? ('已晚 ' + late + ' 天') : ('还有 ' + (-late) + ' 天')) + '</div></div>'
+      + '<div class="r"><div class="pg-stack"><i style="height:100%"></i></div>'
+      + '<div class="pg-pct">已结束</div></div>'
+      + '</div>';
+  } else {
+    h += '<div class="pg-hero">'
+      + '<div class="l"><div class="k">本周期第</div>'
+      + '<div class="big">' + dayIdx + '<small>天</small></div>'
+      + '<div class="note">预计 ' + pgFmt(pgNextDue()) + ' 来 · ' + (late > 0 ? ('已晚 ' + late + ' 天') : ('还有 ' + (-late) + ' 天')) + '</div></div>'
+      + '<div class="r"><div class="pg-stack' + (late > 0 ? ' over' : '') + '"><i style="height:' + pct + '%"></i></div>'
+      + '<div class="pg-pct' + (late > 0 ? ' over' : '') + '">' + (late > 0 ? ('+' + late + ' 天') : (pct + '%')) + '</div></div>'
+      + '</div>';
+  }
 
-  if (late > 0) h += '<div class="pg-late"><b>已逾期 ' + late + ' 天</b><span>｜晚于预计不一定是异常，但连续几个月都不准就该去看看</span></div>';
+  if (late > 0 && !ended) h += '<div class="pg-late"><b>已逾期 ' + late + ' 天</b><span>｜晚于预计不一定是异常，但连续几个月都不准就该去看看</span></div>';
 
   /* 今日记录 */
   var cur = pgLevel(pgToday());
@@ -16638,9 +16701,22 @@ function pgStart() {
   save(); renderPeriod(); toast('已记录：今天来了');
 }
 function pgEnd() {
-  var P = pgState(), t = pgToday();
-  P.end = pgKey(t);
-  save(); renderPeriod(); toast('已记录：今天结束了');
+  var P = pgState(), t = pgKey(pgToday());
+  /* 已经结束过：再点就提示，别把结束日改成明天 */
+  if (P.end === t) { toast('今天已经记录过结束了'); return }
+  if (P.end) { toast('本次已经结束过了（' + pgFmt(pgParse(P.end)) + '）'); return }
+  /* 开始日还没到（比如手动改过日期）就别记 */
+  var a = pgParse(P.last), b = pgParse(t);
+  if (a && b && pgDays(b, a) < 0) { toast('结束日不能早于开始日'); return }
+  P.end = t;
+  save(); renderPeriod();
+  var n = pgPeriodLen();
+  toast('已记录：今天结束了' + (n ? '（本次共 ' + n + ' 天）' : ''));
+}
+function pgEndUndo() {
+  var P = pgState();
+  P.end = '';
+  save(); renderPeriod(); toast('已撤销结束，回到经期中');
 }
 function pgBind() {
   if (window.__pgBound) return; window.__pgBound = 1;
@@ -16652,6 +16728,7 @@ function pgBind() {
     var P = pgState();
     if (act === 'pg-start') { e.preventDefault(); pgStart(); return }
     if (act === 'pg-end') { e.preventDefault(); pgEnd(); return }
+    if (act === 'pg-end-undo') { e.preventDefault(); pgEndUndo(); return }
     if (act === 'pg-lv') {
       e.preventDefault();
       var lv = +a.getAttribute('data-lv'), now = pgLevel(pgToday());
@@ -17693,6 +17770,7 @@ function petDecay(p) {
   return hours;
 }
 /* 他的照顾：状态低时按概率补一次，写记录 + 推聊天卡片 */
+function petNotifyOn() { return !(state.settings && state.settings.petNotify === false) }
 function petHimCare(silent) {
   var did = 0;
   petList().forEach(function (p) {
@@ -17703,7 +17781,7 @@ function petHimCare(silent) {
     if (p.c < 40 && Math.random() < 0.5) { p.c = petClamp(p.c + 28); acts.push({ t: '给它擦了毛', k: 'bath' }) }
     acts.forEach(function (a) {
       petLog().push({ t: now(), who: '陆沉', what: a.t, pet: p.name });
-      if (!silent) {
+      if (!silent && petNotifyOn()) {
         try {
           var c = activeContact();
           if (c) {
@@ -17744,6 +17822,14 @@ function renderPets() {
   });
   if (list.length < PET_LIMIT) h += '<button class="pt-petbtn add" data-act="pet-adopt">＋</button>';
   h += '</div>';
+
+  /* ★ 他的照顾要不要推进聊天室（用户要求：宠物页能开/关；关掉后聊天里就不出现）。
+     放在"有没有宠物"的判断之前 —— 没养宠物时也能看到这个开关。 */
+  h += '<div class="pt-card" style="padding:0;margin-top:12px">'
+    + '<div class="pt-h" style="padding:12px 14px 6px"><b>通知</b></div>'
+    + '<div class="sw-row" style="padding:0 14px 12px"><div><b>陆沉喂宠物的消息</b>'
+    + '<span>开启后他照顾宠物会推一条到聊天里；关掉后只记在下面的记录里</span></div>'
+    + '<div class="switch' + (petNotifyOn() ? ' on' : '') + '" data-act="pet-notify"><i></i></div></div></div>';
 
   var p = petCur();
   if (!p) {
@@ -17849,6 +17935,7 @@ function petDo(name, val) {
       return;
     }
     if (act === 'pet-op') { e.preventDefault(); _petOp = a.getAttribute('data-op'); renderPets(); return }
+    if (act === 'pet-notify') { e.preventDefault(); state.settings = state.settings || {}; state.settings.petNotify = !petNotifyOn(); save(); renderPets(); toast(state.settings.petNotify ? '已开启：他会把照顾宠物的消息推到聊天' : '已关闭：不再推送到聊天'); return }
     if (act === 'pet-do') { e.preventDefault(); petDo(a.getAttribute('data-name'), parseInt(a.getAttribute('data-v'), 10) || 10); return }
   }, true);
   /* 隔一会儿检查一次：状态掉了他会照顾（不刷屏：只有动作才推消息） */
@@ -25144,9 +25231,62 @@ function openApp(k) {
   }
   hook();
 })();
+
+/* ===== 给"非文字消息"补操作栏（2026-11） =====
+   以前 ⋮ 只在普通气泡上（文字/图片/表情包/造句）。
+   卡片（一起专注 / 转账 / 咖啡馆 / 礼物 / 代买 / 查岗 / 问卷·决策）和
+   居中系统条（"你帮陆沉买下了…"、"🐾 陆沉喂了猫粮"）都是各自 return 一整段 HTML，
+   既没有 ⋮、长按也只认 .bubble（卡片是 .gcard / .cafe-card）→ 完全没操作栏。
+   这里在 bubbleHtml 外面包一层：
+     · 没有 ⋮ 的卡片 / 系统条 → 补一个 ⋮（拍一拍不加：用户要求）
+     · 多选模式下 → 卡片也显示勾选圈，点任意位置算选中（盖一层透明热区）
+   文字 / 图片 / 造句本来就有 ⋮ → 原样返回，不动。 */
+(function () {
+  if (window.__msgMenuAll) return; window.__msgMenuAll = 1;
+  var orig = window.bubbleHtml;
+  if (typeof orig !== 'function') return;
+
+  function menuOff() { return !!(state.settings && state.settings.msgMenu === false) }
+  function btnHtml(m) {
+    if (menuOff()) return '';
+    return '<button class="msg-menu-btn mm-card-btn" data-act="msg-menu" data-id="' + m.id + '" title="消息操作">⋮</button>';
+  }
+  function multiOn() { return !!(_multiSel && _multiSel.on) }
+  function isPicked(m) { return !!(multiOn() && _multiSel.ids && _multiSel.ids[m.id]) }
+
+  window.bubbleHtml = function (m, c) {
+    var html = orig.apply(this, arguments);
+    try {
+      if (!m || !m.id || m.recalled) return html;
+      if (m.kind === 'pat') return html;                 /* 拍一拍：不加操作栏 */
+      if (html.indexOf('data-act="msg-menu"') >= 0) return html;   /* 文字/图片/造句已有 */
+      var isCenter = html.indexOf('center-msg') >= 0;
+      var isRow = html.indexOf('class="msg-row') >= 0;
+      if (!isCenter && !isRow) return html;
+
+      if (multiOn()) {
+        var picked = isPicked(m);
+        var tick = '<span class="multi-tick">' + (picked ? '✓' : '') + '</span>';
+        var hit = '<div class="mm-hit" data-act="msg-multi-pick" data-id="' + m.id + '"></div>';
+        if (isCenter) {
+          return '<div class="center-row multi-on' + (picked ? ' picked' : '') + '">'
+            + html + tick + hit + '</div>';
+        }
+        html = html.replace(/class="msg-row ([^"]*)"/, 'class="msg-row $1 multi-on' + (picked ? ' picked' : '') + '"');
+        html = html.replace(/(<div class="msg-row[^>]*>)/, '$1' + tick);
+        html = html.replace(/<\/div>\s*$/, hit + '</div>');
+        return html;
+      }
+
+      if (menuOff()) return html;
+      if (isCenter) return '<div class="center-row">' + html + btnHtml(m) + '</div>';
+      return html.replace(/<\/div>\s*$/, btnHtml(m) + '</div>');
+    } catch (e) { return html }
+  };
+})();
 </script>
 <div id="ntfBar" style="display:none" onclick="ntfGo()"></div>
 </body>
 </html>
 
-<!-- __ZIKA_EOF__ c6e39c2053 -->
+<!-- __ZIKA_EOF__ 219a62d9ba -->
